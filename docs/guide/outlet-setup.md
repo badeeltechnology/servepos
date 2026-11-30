@@ -8,7 +8,30 @@ order: 2
 
 The desktop POS has almost no settings of its own. It reads one **POS Profile** in ERPNext and posts every sale with it: which warehouse the stock comes out of, which customer the sale is for, which payment methods the cashier sees, which accounts and taxes are used, and which branch the sale belongs to.
 
-So before you install the POS, set up each outlet in ERPNext. One outlet needs:
+So before you install the POS, set up each outlet.
+
+## The quick way: Add outlet in the manager app
+
+In the manager app, open **Outlets** › **Add outlet**. Six short steps create everything on this page in one go:
+
+1. **Outlet**: the name and company. You can start from an existing outlet, which copies its settings, menu order, the items it sells and its guest menu settings.
+2. **Stock**: its own warehouse (recommended), or one you already have.
+3. **Payments**: the payment methods the cashier can choose, and the default. A method with no account for the company is flagged, and a System Manager picks the account right there. VAT template, if you charge VAT.
+4. **Floor**: a room with a number of tables (each with its own QR key), and whether guests can order from the table QR code.
+5. **People**: the POS user, created with the roles ServePOS Cashier and Accounts User, limited to this outlet, with its API key; and, optionally, managers or staff for this outlet.
+6. **Review**, then **Create outlet**.
+
+If any step fails, nothing is kept. At the end you see what was created, with links, and the **ERPNext URL**, **API Key** and **API Secret** to type into the desktop POS. The secret is shown only once.
+
+**Who can add outlets:** a **System Manager**, or someone with the **ServePOS Outlet Admin** role (it can create outlets, branches, warehouses and tables, and nothing else). The POS user and people's access change users and roles, so that step needs a System Manager; anyone else gets the outlet and a note to ask one.
+
+**Outlets** also lists every outlet, with its warehouse, POS user, guest ordering and tables. Click one to change its guest ordering, make a new POS key (if a POS computer was lost), or **Close outlet**: its POS can no longer post sales, and its history stays.
+
+The rest of this page does the same by hand in ERPNext, so you know what each part is.
+
+## By hand in ERPNext
+
+One outlet needs:
 
 1. The Branch accounting dimension (Serve POS adds it for you)
 2. A Branch

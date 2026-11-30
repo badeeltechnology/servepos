@@ -72,10 +72,10 @@ async function guestApi(method: string, args: Record<string, string>) {
     body: JSON.stringify(args),
   });
   const data = await res.json();
-  if (data.exc) {
+  if (!res.ok || data.exc || data.exc_type) {
     const msg = data._server_messages
       ? JSON.parse(JSON.parse(data._server_messages)[0]).message
-      : data.exc;
+      : data.exc || "Something went wrong. Please ask a member of staff.";
     throw new Error(msg);
   }
   return data.message;

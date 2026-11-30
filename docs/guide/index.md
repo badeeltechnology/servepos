@@ -23,7 +23,7 @@ Every sale becomes a normal ERPNext Sales Invoice, so stock, accounts and every 
 The first five pages take you from nothing to a first sale. Do them in order: each one needs the one before it.
 
 1. [Install ERPNext and Serve POS](install.md)
-2. [Set up an outlet in ERPNext](outlet-setup.md): branch, warehouse, walk-in customer, payments and the POS Profile
+2. [Set up an outlet](outlet-setup.md): in one go with **Add outlet** in the manager app, or by hand in ERPNext (branch, warehouse, walk-in customer, payments and the POS Profile)
 3. [Users and roles](users.md): who signs in where, and the POS user with its API key
 4. [Your menu](menu.md): categories, items, prices, Arabic names, modifiers, tables
 5. [Install and connect the desktop POS](desktop-pos.md): its admin account, the API key from ERPNext, then the outlet; then your first sale

@@ -139,9 +139,13 @@ Other buttons:
 - **All open** and **Floor**: every open order and table, with how long guests have been seated.
 - The **ع** button switches the whole POS to Arabic, right to left. **EN**, **AR** and **Both** above the menu choose which names the item tiles show.
 
+### Guest orders that wait
+
+With the table QR menu on, the first order from a guest's phone can wait in **Waiter app** with a red banner, even when auto-accept is on. Check that someone is at that table, then **Accept and send**. See [What happens to a guest order](waiter-app.md#3-what-happens-to-a-guest-order).
+
 ### Voids
 
-Removing an item that was already sent to the kitchen, or voiding a paid order, needs a supervisor PIN and a reason. Every void is logged with who did it. If the sale was already in ERPNext, the Sales Invoice is cancelled there too. You can see voids in the manager app's [reports](reports.md).
+Removing an item that was already sent to the kitchen, or voiding a paid order, needs a supervisor's approval and a reason: their PIN, or their fingerprint if the POS is set up for it ([Void approval](print-format.md#void-approval)). Every void is logged with who did it. If the sale was already in ERPNext, the Sales Invoice is cancelled there too. You can see voids in the manager app's [reports](reports.md).
 
 ## 7. Close the shift
 

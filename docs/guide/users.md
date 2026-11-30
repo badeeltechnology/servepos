@@ -30,6 +30,7 @@ Give each person the roles for their job. Open **User**, open the person, go to 
 | **ServePOS Pastry Provider** | The pastry kitchen, the same as the central kitchen. |
 | **ServePOS Cashier** | The POS user (below). |
 | **ServePOS Waiter** | Waiter app logins. The manager app adds it for you. |
+| **ServePOS Outlet Admin** | Opens new outlets in the manager app (**Outlets** › **Add outlet**): outlet, branch, warehouse and tables. Not users or roles: that stays with a System Manager. |
 | **ServePOS Kitchen** | Kitchen staff accounts in ERPNext. The kitchen screen on the POS does not need it: it uses a POS PIN (see [Kitchen](kitchen.md)). |
 
 **System Manager** and the **Administrator** see everything.

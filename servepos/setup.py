@@ -306,11 +306,28 @@ def create_custom_fields_for_pos_profile_guest():
                 "insert_after": "servepos_guest_order_start_time"
             },
             {
+                "fieldname": "servepos_guest_order_check",
+                "fieldtype": "Select",
+                "label": "Guest Orders",
+                "options": "Confirm the first order from each phone\nConfirm every order\nSend every order to the POS",
+                "default": "Confirm the first order from each phone",
+                "description": "Orders from the table QR menu. Confirm the first order: a new phone's first order waits on the POS until the cashier accepts it, later orders from that phone go straight through.",
+                "insert_after": "servepos_guest_order_end_time"
+            },
+            {
+                "fieldname": "servepos_allow_legacy_qr",
+                "fieldtype": "Check",
+                "label": "Accept Old QR Codes",
+                "default": "0",
+                "description": "Temporary: also accept QR codes printed before table keys existed. Turn it off once the new QR codes are on the tables.",
+                "insert_after": "servepos_guest_order_check"
+            },
+            {
                 "fieldname": "servepos_restaurant_display_name",
                 "fieldtype": "Data",
                 "label": "Restaurant Display Name",
                 "description": "Friendly name shown to guests (e.g. 'Beach Grill')",
-                "insert_after": "servepos_guest_order_end_time"
+                "insert_after": "servepos_allow_legacy_qr"
             },
             {
                 "fieldname": "servepos_restaurant_description",
@@ -1164,6 +1181,40 @@ def ensure_branch_dimension():
         frappe.clear_cache(doctype="POS Profile")
 
 
+# What the ServePOS Outlet Admin role may do in ERPNext: open outlets (the manager app's Add outlet)
+# and read what an outlet links to. Users and roles stay with the System Manager.
+OUTLET_ADMIN_PERMISSIONS = {
+    "POS Profile": ("read", "write", "create"),
+    "Branch": ("read", "write", "create"),
+    "Warehouse": ("read", "write", "create"),
+    "ServePOS Room": ("read", "write", "create"),
+    "ServePOS Table": ("read", "write", "create"),
+    "ServePOS Stock Location": ("read", "write", "create"),
+    "Company": ("read",),
+    "Account": ("read",),
+    "Cost Center": ("read",),
+    "Mode of Payment": ("read",),
+    "Sales Taxes and Charges Template": ("read",),
+    "Price List": ("read",),
+    "Customer": ("read",),
+}
+
+
+def ensure_outlet_admin_permissions():
+    from frappe.permissions import add_permission, update_permission_property
+
+    role = "ServePOS Outlet Admin"
+    if not frappe.db.exists("Role", role):
+        frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1, "home_page": "/manage"}).insert(ignore_permissions=True)
+    for doctype, rights in OUTLET_ADMIN_PERMISSIONS.items():
+        if not frappe.db.exists("DocType", doctype):
+            continue
+        if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role, "permlevel": 0}):
+            add_permission(doctype, role, 0)
+        for right in rights:
+            update_permission_property(doctype, role, 0, right, 1, validate=False)
+
+
 def setup_all():
     """Run all setup functions.
     Called on after_install and after_migrate via hooks.py.
@@ -1198,6 +1249,8 @@ def setup_all():
     # Migrate legacy visibility data to new availability table
     print("\nMigrating visibility data...")
     migrate_visible_profiles_to_availability()
+
+    ensure_outlet_admin_permissions()
 
     # Create print formats
     print("\nCreating print formats...")

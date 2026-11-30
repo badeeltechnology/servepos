@@ -133,6 +133,8 @@ const nav = computed(() => {
   const out = []
   const m = state.ctx.is_manager
   if (viewer.value) out.push({ route: '/', label: 'Today', icon: 'lucide-house' })
+  // an Outlet Admin who is not a manager still gets the Outlets screen
+  if (!m && state.ctx.can_add_outlets) out.push({ section: 'Restaurant', key: 'rest-oa' }, { route: '/outlets', label: 'Outlets', icon: 'lucide-store' })
   if (m) {
     out.push(
       { section: 'Menu', key: 'menu' },
@@ -141,6 +143,7 @@ const nav = computed(() => {
       { route: '/modifiers', label: 'Modifiers', icon: 'lucide-list-plus' },
       { route: '/offers', label: 'Promos and vouchers', icon: 'lucide-ticket-percent' },
       { section: 'Restaurant', key: 'rest' },
+      { route: '/outlets', label: 'Outlets', icon: 'lucide-store' },
       { route: '/floor', label: 'Tables and rooms', icon: 'lucide-armchair' },
       { route: '/staff', label: 'Waiters', icon: 'lucide-users' },
     )

@@ -65,6 +65,18 @@ The POS prints Arabic as an image, so this should not happen with the current ve
 
 The POS: **Supervisor tools** › **Print Format** › **Currency** › **Decimals**. The manager app: ERPNext **System Settings** › **Currency Precision**, or leave it empty to use the currency's own (3 for OMR, KWD and BHD).
 
+## Guests see "This QR code is out of date"
+
+The code on the table has no key, or an older key: it was printed before table keys existed, or someone clicked **New codes** since. Print the codes again (manager app › **Tables and rooms** › **Print QR codes**) and replace them. See [Waiter app and guest QR](waiter-app.md#2-print-the-qr-codes).
+
+## A guest order does not go to the kitchen by itself
+
+It is waiting for the cashier: the outlet checks the first order from each phone. Open **Waiter app** on the POS and accept it. See [What happens to a guest order](waiter-app.md#3-what-happens-to-a-guest-order).
+
+## The fingerprint button does not show for voids
+
+**Supervisor tools** › **Print Format** › **Void approval** shows whether this computer has a sensor. On Windows, set up **Windows Hello Fingerprint** (Settings › Accounts › Sign-in options); on a Mac, add a fingerprint in **Touch ID**. Without a sensor the POS asks for the supervisor PIN.
+
 ## A supervisor forgot their PIN
 
 Another supervisor, or the POS admin in **Supervisor tools** › **Supervisor**, uses **Reset PIN**.
