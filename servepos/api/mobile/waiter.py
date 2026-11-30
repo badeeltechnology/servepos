@@ -183,8 +183,11 @@ def _profile_items(profile_doc, item_codes=None, only_available=False):
 	rows = frappe.get_all("Item", filters=filters, fields=fields, order_by="item_name asc", limit=0)
 	avail_map = registry._get_availability_map("pos")
 	branch = getattr(profile_doc, "branch", None)
+	menu_groups = {g["name"] for g in registry._menu_group_rows(pos_profile)}
 	out = []
 	for row in rows:
+		if row.item_group not in menu_groups:
+			continue  # same rule as the POS (registry.get_items): only items in a menu category
 		avail_rows = avail_map.get(row.name)
 		if avail_rows is not None:
 			ok = registry._item_visible_via_availability(avail_rows, pos_profile, branch, "pos")
@@ -225,13 +228,8 @@ def build_menu(pos_profile):
 			}
 		)
 
-	# categories in the POS's order (registry.get_item_groups); a category the POS has no tab for
-	# goes last, so its items can still be ordered (the POS shows them under All)
-	pos_groups = [g["name"] for g in registry.get_item_groups(pos_profile) if g["name"] in item_groups]
-	extra = [g for g in item_groups if g not in pos_groups]
-	group_rows = [{"name": g} for g in pos_groups] + registry._apply_category_sort_order(
-		[{"name": g} for g in extra], pos_profile
-	)
+	# categories in the POS's order (registry.get_item_groups), only those with an item left
+	group_rows = [g for g in registry.get_item_groups(pos_profile) if g["name"] in item_groups]
 	ar_field = "servepos_item_group_name_ar" if _has("Item Group", "servepos_item_group_name_ar") else None
 	groups_out = []
 	for idx, g in enumerate(group_rows):
