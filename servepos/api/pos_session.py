@@ -443,8 +443,22 @@ def record_void(pos_order_id, order_number, void_type, void_reason, voided_by,
         except Exception:
             frappe.log_error(f"Failed to cancel invoice {invoice_name} for void {doc.name}")
 
+    _cancel_waiter_order(pos_order_id)
     frappe.db.commit()
     return {"message": "Void recorded", "name": doc.name}
+
+
+def _cancel_waiter_order(pos_order_id):
+    """A voided POS order that came from the waiter app: cancel its waiter order too, or it stays
+    open on the server (kitchen screens, the waiter app's tables)."""
+    if not pos_order_id:
+        return
+    for name in frappe.get_all(
+        "ServePOS Waiter Order",
+        filters={"pos_order_id": pos_order_id, "status": ["not in", ["Paid", "Cancelled"]]},
+        pluck="name",
+    ):
+        frappe.db.set_value("ServePOS Waiter Order", name, "status", "Cancelled")
 
 
 @frappe.whitelist()

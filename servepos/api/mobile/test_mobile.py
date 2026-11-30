@@ -433,6 +433,40 @@ def run():
 			"bootstrap modifier group shape",
 			mg,
 		)
+		# the tablet shows what the POS of this outlet shows: a sold-out item drops off the menu
+		from servepos.api import registry
+
+		pos_codes = {r["name"] for r in registry.get_items(profile)}
+		log.check({i["item_code"] for i in b["items"]} == pos_codes, "bootstrap items = POS items", len(pos_codes))
+		frappe.db.set_value("Item", item["item_code"], "servepos_is_available", 0)
+		b2 = waiter.bootstrap(pos_profile=profile)
+		log.check(
+			item["item_code"] not in {i["item_code"] for i in b2["items"]} and b2["version"] != b["version"],
+			"sold-out item left out of the menu, menu version changes",
+		)
+		log.check(
+			{g["name"] for g in b2["item_groups"]} == {i["item_group"] for i in b2["items"]},
+			"no empty category on the menu",
+		)
+		# an item outside the menu categories (packaging) stays off, even when visible everywhere
+		if frappe.db.count("Item Group", {"servepos_is_menu_group": 1}):
+			frappe.set_user("Administrator")
+			frappe.local.servepos_device_session = None
+			if not frappe.db.exists("Item Group", "ZZ Mobile Test Packaging"):
+				frappe.get_doc({"doctype": "Item Group", "item_group_name": "ZZ Mobile Test Packaging",
+					"parent_item_group": "All Item Groups", "servepos_is_menu_group": 0}).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "Item", "item_code": "ZZ-MOBILE-TEST-BOX", "item_name": "ZZ Test Box",
+				"item_group": "ZZ Mobile Test Packaging", "stock_uom": "Nos", "is_stock_item": 0,
+				"standard_rate": 1}).insert(ignore_permissions=True)
+			as_device(ua, sess_a)
+			b3 = waiter.bootstrap(pos_profile=profile)
+			log.check(
+				"ZZ-MOBILE-TEST-BOX" not in {i["item_code"] for i in b3["items"]}
+				and "ZZ-MOBILE-TEST-BOX" not in {r["name"] for r in registry.get_items(profile)}
+				and "ZZ Mobile Test Packaging" not in {g["name"] for g in b3["item_groups"]},
+				"item outside the menu categories is on neither the POS nor the waiter app",
+			)
+		frappe.db.set_value("Item", item["item_code"], "servepos_is_available", 1)
 		log.check(
 			set(b["settings"]) == {"order_start_time", "order_end_time", "allow_cancel_pending"},
 			"bootstrap settings shape",

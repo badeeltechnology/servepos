@@ -121,17 +121,10 @@ def _item_visible_via_availability(avail_rows, pos_profile, profile_branch, chan
 # Items & Item Groups
 # --------------------------------------------------------------------------- #
 
-@frappe.whitelist()
-def get_item_groups(pos_profile):
-    """Menu item groups visible on the given POS Profile.
-
-    A group is returned only if BOTH conditions are met:
-      1. Its own servepos_visible_profiles whitelist allows this profile.
-      2. It contains at least one item that is visible to this profile
-         (so empty categories never show up on the POS / Waiter App).
-    """
-    profile_doc = _assert_profile(pos_profile)
-
+def _menu_group_rows(pos_profile):
+    """Item groups that make up this outlet's menu: leaf groups marked as menu groups (all leaf
+    groups while none is marked) that this outlet may show. An item outside these groups
+    (packaging, raw materials) is not on the menu."""
     filters = {"is_group": 0}
     if _has_field("Item Group", "servepos_is_menu_group"):
         any_menu = frappe.db.count("Item Group", {"servepos_is_menu_group": 1})
@@ -145,7 +138,21 @@ def get_item_groups(pos_profile):
         fields.append("image")
 
     rows = frappe.get_all("Item Group", filters=filters, fields=fields, limit=0)
-    rows = _filter_by_visible_profiles(rows, pos_profile)
+    return _filter_by_visible_profiles(rows, pos_profile)
+
+
+@frappe.whitelist()
+def get_item_groups(pos_profile):
+    """Menu item groups visible on the given POS Profile.
+
+    A group is returned only if BOTH conditions are met:
+      1. Its own servepos_visible_profiles whitelist allows this profile.
+      2. It contains at least one item that is visible to this profile
+         (so empty categories never show up on the POS / Waiter App).
+    """
+    profile_doc = _assert_profile(pos_profile)
+
+    rows = _menu_group_rows(pos_profile)
 
     # Drop groups that have zero visible items for this profile.
     item_filters = [["disabled", "=", 0]]
@@ -224,8 +231,11 @@ def get_items(pos_profile, item_group=None, search=None, limit=0, modified_after
     # Dual-read: check availability child table first, fall back to legacy field.
     avail_map = _get_availability_map("pos")
     profile_branch = getattr(profile_doc, "branch", None)
+    menu_groups = {g["name"] for g in _menu_group_rows(pos_profile)}
     result = []
     for row in rows:
+        if row["item_group"] not in menu_groups:
+            continue  # not on the menu: no category tab for it, so it does not show either
         avail_rows = avail_map.get(row["name"])
         if avail_rows is not None:
             if _item_visible_via_availability(avail_rows, pos_profile, profile_branch, "pos"):
@@ -659,7 +669,21 @@ def get_active_orders(pos_profile, statuses=None, days=1, can_confirm=0):
                 "modifiers", "modifier_total", "special_instructions",
             ],
         )
+        o["creation_utc"] = _with_zone(o.get("creation"))
     return orders
+
+
+def _with_zone(value):
+    """A server time with its zone (ISO 8601). Frappe stores times in the site's time zone without
+    saying so; a POS reading them as UTC is out by the zone's offset."""
+    if not value:
+        return None
+    from zoneinfo import ZoneInfo
+
+    from frappe.utils import get_datetime, get_system_timezone
+
+    dt = get_datetime(value).replace(tzinfo=ZoneInfo(get_system_timezone()))
+    return dt.isoformat(timespec="seconds")
 
 
 # --------------------------------------------------------------------------- #
