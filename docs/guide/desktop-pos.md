@@ -145,7 +145,7 @@ With the table QR menu on, the first order from a guest's phone can wait in **Wa
 
 ### Voids
 
-Removing an item that was already sent to the kitchen, or voiding a paid order, needs a supervisor's approval and a reason: their PIN, or their fingerprint if the POS is set up for it ([Void approval](print-format.md#void-approval)). Every void is logged with who did it. If the sale was already in ERPNext, the Sales Invoice is cancelled there too. You can see voids in the manager app's [reports](reports.md).
+Removing an item that was already sent to the kitchen, or voiding a paid order, needs a supervisor's approval and a reason: their PIN, or their fingerprint if the POS is set up for it ([Void approval](print-format.md#void-approval)). The void log and the void slip record who approved it. Every void is logged with who did it. If the sale was already in ERPNext, the Sales Invoice is cancelled there too. You can see voids in the manager app's [reports](reports.md).
 
 ## 7. Close the shift
 

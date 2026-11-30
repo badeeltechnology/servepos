@@ -17,7 +17,10 @@
             <ListCell class="truncate text-sm text-ink-gray-6">{{ item.warehouse }}</ListCell>
             <ListCell class="truncate text-sm text-ink-gray-6">{{ item.pos_users.length ? item.pos_users[0] + (item.pos_users.length > 1 ? ` +${item.pos_users.length - 1}` : '') : '—' }}</ListCell>
             <ListCell class="text-sm">
-              <Badge v-if="item.servepos_enable_guest_calling" theme="green" :label="checkLabel(item.servepos_guest_order_check)" />
+              <span v-if="item.servepos_enable_guest_calling" class="flex flex-wrap gap-1">
+                <Badge theme="green" :label="checkLabel(item.servepos_guest_order_check)" />
+                <Badge v-if="item.servepos_allow_legacy_qr" theme="orange" label="Old QR codes on" />
+              </span>
               <span v-else class="text-ink-gray-4">Off</span>
             </ListCell>
             <ListCell class="text-sm text-ink-gray-6">{{ item.tables || '—' }}</ListCell>
@@ -40,7 +43,7 @@
           <FormControl type="time" label="Until" v-model="dlg.f.servepos_guest_order_end_time" />
         </div>
         <label class="flex items-start justify-between gap-3 text-base">
-          <span>Accept old QR codes<span class="block text-p-sm text-ink-gray-5">Only while the new codes (with each table's secret key) are being put on the tables. Old codes can be used from anywhere.</span></span>
+          <span>Accept old QR codes<span class="block text-p-sm text-ink-gray-5">Only while the new codes (with each table's secret key) are being put on the tables. Old codes can be used from anywhere, so every order from one waits for the cashier. Turn this off once the new codes are up.</span></span>
           <Switch v-model="dlg.f.servepos_allow_legacy_qr" />
         </label>
       </template>

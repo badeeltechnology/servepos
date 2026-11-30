@@ -41,7 +41,7 @@ def _check_table_key(seat_code, key):
     if not key and frappe.db.exists(
         "POS Profile", {"disabled": 0, "servepos_enable_guest_calling": 1, "servepos_allow_legacy_qr": 1}
     ):
-        return
+        return "legacy"
     frappe.throw(
         _("This QR code is out of date. Please ask a member of staff for help."),
         frappe.PermissionError,
@@ -83,7 +83,7 @@ def get_guest_session(seat_code, key=None, token=None):
     if not table or not table.is_active:
         frappe.throw(_("This seat is currently not available"), frappe.ValidationError)
 
-    _check_table_key(seat_code, key)
+    legacy = _check_table_key(seat_code, key) == "legacy"
 
     room_name = ""
     if table.room:
@@ -108,6 +108,8 @@ def get_guest_session(seat_code, key=None, token=None):
         "expires_at": str(expires_at),
         "ip": _ip(),
         "confirmed": 0,
+        # an old code without a key: it could be used from anywhere, so every order is checked
+        "legacy": 1 if legacy else 0,
     }, expires_in_sec=SESSION_TOKEN_EXPIRY_HOURS * 3600)
 
     # Get restaurants
@@ -678,6 +680,8 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
     doc.needs_confirmation = _needs_confirmation(profile_data.get("servepos_guest_order_check"), token)
     doc.payment_status = "Pay at Table"
     doc.notes = f"{guest_notes}\n[GUEST ORDER - PAY AT TABLE]".strip() if guest_notes else "[GUEST ORDER - PAY AT TABLE]"
+    if (_session(token) or {}).get("legacy"):
+        doc.notes += "\n[OLD QR CODE: reprint this table's code]"
 
     for vi in validated_items:
         doc.append("items", vi)
@@ -725,11 +729,13 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
 
 
 def _needs_confirmation(check, token):
-    if check == CHECK_NONE:
+    if check == CHECK_NONE and not (_session(token) or {}).get("legacy"):
         return 0
     if check == CHECK_EVERY:
         return 1
     session = _session(token) or {}
+    if session.get("legacy"):
+        return 1
     return 0 if session.get("confirmed") else 1
 
 
