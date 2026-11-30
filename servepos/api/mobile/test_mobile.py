@@ -433,6 +433,22 @@ def run():
 			"bootstrap modifier group shape",
 			mg,
 		)
+		# the tablet shows what the POS of this outlet shows: a sold-out item drops off the menu
+		from servepos.api import registry
+
+		pos_codes = {r["name"] for r in registry.get_items(profile)}
+		log.check({i["item_code"] for i in b["items"]} == pos_codes, "bootstrap items = POS items", len(pos_codes))
+		frappe.db.set_value("Item", item["item_code"], "servepos_is_available", 0)
+		b2 = waiter.bootstrap(pos_profile=profile)
+		log.check(
+			item["item_code"] not in {i["item_code"] for i in b2["items"]} and b2["version"] != b["version"],
+			"sold-out item left out of the menu, menu version changes",
+		)
+		log.check(
+			{g["name"] for g in b2["item_groups"]} == {i["item_group"] for i in b2["items"]},
+			"no empty category on the menu",
+		)
+		frappe.db.set_value("Item", item["item_code"], "servepos_is_available", 1)
 		log.check(
 			set(b["settings"]) == {"order_start_time", "order_end_time", "allow_cancel_pending"},
 			"bootstrap settings shape",

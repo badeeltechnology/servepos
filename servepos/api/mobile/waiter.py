@@ -165,10 +165,13 @@ def _groups_for_item(item_code, item_group, links, visible_groups):
 	return out
 
 
-def _profile_items(profile_doc, item_codes=None):
-	"""Items on this profile (enabled, visible). Includes sold-out items with is_available=0."""
+def _profile_items(profile_doc, item_codes=None, only_available=False):
+	"""Items on this profile (enabled, visible). Includes sold-out items with is_available=0,
+	unless only_available: then it is exactly the list the POS of this outlet shows."""
 	pos_profile = profile_doc.name
 	filters = [["disabled", "=", 0]]
+	if only_available and _has("Item", "servepos_is_available"):
+		filters.append(["servepos_is_available", "=", 1])
 	if _has("Item", "servepos_is_disabled"):
 		filters.append(["servepos_is_disabled", "=", 0])
 	if item_codes is not None:
@@ -197,7 +200,9 @@ def build_menu(pos_profile):
 	profile_doc = frappe.get_cached_doc("POS Profile", pos_profile)
 	visible_groups = _visible_modifier_groups(pos_profile)
 	links = _item_modifier_links()
-	rows = registry._apply_profile_sort_order(_profile_items(profile_doc), pos_profile)
+	# the same items as the POS screen of this outlet (registry.get_items): sold-out items are left
+	# out, not sent greyed, so older apps hide them too
+	rows = registry._apply_profile_sort_order(_profile_items(profile_doc, only_available=True), pos_profile)
 
 	items, used_groups, item_groups = [], set(), []
 	for idx, r in enumerate(rows):
@@ -220,7 +225,13 @@ def build_menu(pos_profile):
 			}
 		)
 
-	group_rows = registry._apply_category_sort_order([{"name": g} for g in item_groups], pos_profile)
+	# categories in the POS's order (registry.get_item_groups); a category the POS has no tab for
+	# goes last, so its items can still be ordered (the POS shows them under All)
+	pos_groups = [g["name"] for g in registry.get_item_groups(pos_profile) if g["name"] in item_groups]
+	extra = [g for g in item_groups if g not in pos_groups]
+	group_rows = [{"name": g} for g in pos_groups] + registry._apply_category_sort_order(
+		[{"name": g} for g in extra], pos_profile
+	)
 	ar_field = "servepos_item_group_name_ar" if _has("Item Group", "servepos_item_group_name_ar") else None
 	groups_out = []
 	for idx, g in enumerate(group_rows):
