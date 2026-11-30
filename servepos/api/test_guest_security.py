@@ -15,6 +15,8 @@ class TestGuestSecurity(IntegrationTestCase):
 	def setUp(self):
 		frappe.set_user("Administrator")
 		self.profile = frappe.get_all("POS Profile", filters={"disabled": 0}, pluck="name", limit=1)[0]
+		# old codes are accepted while any outlet allows them: start with none allowing them
+		frappe.db.set_value("POS Profile", {"servepos_allow_legacy_qr": 1}, "servepos_allow_legacy_qr", 0)
 		frappe.db.set_value(
 			"POS Profile",
 			self.profile,
@@ -72,7 +74,15 @@ class TestGuestSecurity(IntegrationTestCase):
 
 	def test_old_codes_only_while_allowed(self):
 		frappe.db.set_value("POS Profile", self.profile, "servepos_allow_legacy_qr", 1)
-		self.assertTrue(guest.get_guest_session("QRT1", None)["token"])
+		frappe.db.set_value("POS Profile", self.profile, "servepos_guest_order_check", guest.CHECK_NONE)
+		old = guest.get_guest_session("QRT1", None)["token"]
+		# an old code could be used from anywhere: every order from it waits, whatever the outlet chose
+		for _ in range(2):
+			res = self.order(old)
+			self.assertEqual(res["needs_confirmation"], 1)
+			self.assertIn("OLD QR CODE", frappe.db.get_value("ServePOS Waiter Order", res["order_name"], "notes"))
+			waiter.accept_order(res["order_name"], confirmed=1)
+		self.assertEqual(self.order(self.session())["needs_confirmation"], 0)
 		frappe.db.set_value("POS Profile", self.profile, "servepos_allow_legacy_qr", 0)
 		self.assertRaises(frappe.PermissionError, guest.get_guest_session, "QRT1", None)
 
@@ -90,11 +100,23 @@ class TestGuestSecurity(IntegrationTestCase):
 		token = self.session()
 		first = self.order(token)
 		self.assertEqual(first["needs_confirmation"], 1)
-		waiter.accept_order(first["order_name"])
+		waiter.accept_order(first["order_name"], confirmed=1)
 		second = self.order(token)
 		self.assertEqual(second["needs_confirmation"], 0)
 		# another phone at the same table starts unconfirmed
 		self.assertEqual(self.order(self.session())["needs_confirmation"], 1)
+
+	def test_only_a_cashier_accepts_a_check(self):
+		from servepos.api import registry
+
+		res = self.order(self.session())
+		pending = lambda **k: [o.name for o in registry.get_active_orders(self.profile, "Pending", **k)]
+		# an older POS (no can_confirm) never sees it, so it cannot auto-accept it
+		self.assertNotIn(res["order_name"], pending())
+		self.assertIn(res["order_name"], pending(can_confirm=1))
+		self.assertRaises(frappe.ValidationError, waiter.accept_order, res["order_name"])
+		waiter.accept_order(res["order_name"], confirmed=1)
+		self.assertEqual(frappe.db.get_value("ServePOS Waiter Order", res["order_name"], ["status", "needs_confirmation"]), ("Accepted", 0))
 
 	def test_outlet_choice(self):
 		token = self.session()
@@ -102,7 +124,7 @@ class TestGuestSecurity(IntegrationTestCase):
 		self.assertEqual(self.order(token)["needs_confirmation"], 0)
 		frappe.db.set_value("POS Profile", self.profile, "servepos_guest_order_check", guest.CHECK_EVERY)
 		first = self.order(token)
-		waiter.accept_order(first["order_name"])
+		waiter.accept_order(first["order_name"], confirmed=1)
 		self.assertEqual(self.order(token)["needs_confirmation"], 1)
 
 	def test_prices_and_limits_come_from_the_server(self):

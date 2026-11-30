@@ -71,7 +71,7 @@ The code on the table has no key, or an older key: it was printed before table k
 
 ## A guest order does not go to the kitchen by itself
 
-It is waiting for the cashier: the outlet checks the first order from each phone. Open **Waiter app** on the POS and accept it. See [What happens to a guest order](waiter-app.md#3-what-happens-to-a-guest-order).
+It is waiting for the cashier: the outlet checks the first order from each phone, or it came from an old QR code. Open **Waiter app** on the POS and accept it. If the POS does not show it at all, the POS is older than this version: update it (**Supervisor tools** › **Updates**). See [What happens to a guest order](waiter-app.md#3-what-happens-to-a-guest-order).
 
 ## The fingerprint button does not show for voids
 

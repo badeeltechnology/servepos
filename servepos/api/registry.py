@@ -606,12 +606,14 @@ def get_taxes(pos_profile):
 # --------------------------------------------------------------------------- #
 
 @frappe.whitelist()
-def get_active_orders(pos_profile, statuses=None, days=1):
+def get_active_orders(pos_profile, statuses=None, days=1, can_confirm=0):
     """
     Waiter orders for the given profile. `statuses` is an optional list
     (or comma-separated string). Defaults to all non-final states.
     `days` limits results to orders created within the last N days (default: 1 = today).
     Pass days=0 to disable the date filter.
+    Guest orders that need a cashier's check go only to a POS that holds them (can_confirm=1):
+    an older POS would accept them automatically.
     """
     profile = _assert_profile(pos_profile)
 
@@ -621,6 +623,8 @@ def get_active_orders(pos_profile, statuses=None, days=1):
         statuses = ["Pending", "Accepted", "In Kitchen", "Ready"]
 
     filters = {"status": ["in", statuses], "pos_profile": pos_profile}
+    if not frappe.utils.cint(can_confirm) and _has_field("ServePOS Waiter Order", "needs_confirmation"):
+        filters["needs_confirmation"] = 0
     if getattr(profile, "branch", None) and _has_field("ServePOS Waiter Order", "branch"):
         filters["branch"] = profile.branch
 

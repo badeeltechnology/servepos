@@ -86,7 +86,7 @@ Each code carries the table's own **secret key**. The guest page opens only with
 
 If a photo of a code goes around, or a code is stolen, click **New codes** on the same page. The codes on those tables stop working at once; print the new ones and replace them.
 
-> **Codes printed before this version** have no key and stop working after the update. Print new codes for every table. While you replace them, you can tick **Accept Old QR Codes** on the outlet (manager app › **Outlets**), and untick it as soon as the new codes are up: old codes work from anywhere.
+> **Codes printed before this version** have no key. When you update, outlets that already took guest orders keep accepting them (**Accept Old QR Codes** is turned on for them), so nothing stops on the day. An old code could be used from anywhere, so **every order from an old code waits for the cashier**, marked *Old QR code: reprint this table's code*. Print new codes for every table, then turn **Accept Old QR Codes** off (manager app › **Outlets**, the outlet shows *Old QR codes on* until you do).
 
 ### 3. What happens to a guest order
 
@@ -97,6 +97,8 @@ The order lands on the POS like a waiter order. How it reaches the kitchen depen
 | **Confirm the first order from each phone** (recommended) | The first order from a phone waits on the POS with a red *Guest order: check before accepting* banner, even when auto-accept is on. The cashier checks someone is at that table and accepts it. Later orders from the same phone go straight through. |
 | **Confirm every order** | Every guest order waits for the cashier. |
 | **Send every order to the POS** | Guest orders are treated like waiter orders. Only where staff watch every table. |
+
+Only a cashier's tap accepts an order that waits: the server refuses it from auto-accept. **Update every POS** before you rely on this: a POS older than this version never receives the orders that wait (so it cannot accept them by itself), and they stay pending until an updated POS accepts them.
 
 The guest sees its status on their phone. The cashier takes the payment at the end as usual. Outlets that take payment online (pay first) send nothing to the POS until the payment has gone through.
 

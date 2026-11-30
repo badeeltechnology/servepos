@@ -215,9 +215,13 @@ def add_items_to_order(order_name, items):
 
 
 @frappe.whitelist()
-def accept_order(order_name, pos_order_id=None):
-    """Mark a waiter order as accepted by the POS terminal"""
+def accept_order(order_name, pos_order_id=None, confirmed=0):
+    """Mark a waiter order as accepted by the POS terminal. A guest order that needs a check is
+    accepted only with confirmed=1: a cashier looked at it (the POS never sends it on auto-accept)."""
     doc = frappe.get_doc("ServePOS Waiter Order", order_name)
+    if doc.get("needs_confirmation") and not frappe.utils.cint(confirmed):
+        frappe.throw(_("This guest order needs a cashier to check and accept it. Update the POS if it has no Accept button for it."))
+    doc.needs_confirmation = 0
     doc.status = "Accepted"
     if pos_order_id:
         doc.pos_order_id = pos_order_id
