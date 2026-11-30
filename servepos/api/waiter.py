@@ -222,6 +222,11 @@ def accept_order(order_name, pos_order_id=None):
     if pos_order_id:
         doc.pos_order_id = pos_order_id
     doc.save()
+    if doc.get("is_guest_order") and doc.get("guest_token"):
+        # The cashier has seen this phone's order: its next orders need no confirmation
+        from servepos.api.guest import mark_session_confirmed
+
+        mark_session_confirmed(doc.guest_token)
     return {"success": True}
 
 

@@ -79,6 +79,7 @@ role_home_page = {
 	"ServePOS Kitchen": "pos",
 	"ServePOS Reporter": "pos",
 	"ServePOS Supervisor": "stock",
+	"ServePOS Outlet Admin": "manage",
 }
 
 # Website Routes

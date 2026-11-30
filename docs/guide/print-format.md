@@ -113,6 +113,22 @@ Modifiers and the cashier's notes always print under each item, so the kitchen s
 | **Hold sends to the kitchen** | Off (default): **Hold** saves the order and its new items stay *Not sent* until **Send**. On: **Hold** also prints the KOT. |
 | **Direct pay (no KOT)** | Who sees the **Direct pay** button: *Everyone*, cashiers with a *Supervisor PIN*, or *Off*. Direct pay prints only the receipt; the kitchen gets nothing. |
 
+## Void approval
+
+How a supervisor approves a void:
+
+| Choice | What the supervisor does |
+|---|---|
+| **Supervisor PIN** (default) | Types their PIN |
+| **Fingerprint** | Picks their name and touches the computer's fingerprint sensor |
+| **Fingerprint or PIN** | Either |
+
+The fingerprint uses the sensor of the POS computer itself: **Touch ID** on a Mac, **Windows Hello** on Windows (a built-in reader or a USB fingerprint reader that works with Windows Hello). Below the choice, the POS shows whether a sensor is ready, with a **Test it** button.
+
+- The computer checks that the finger is enrolled on it, not whose it is. So enrol **only supervisors' fingers** on a POS computer. The supervisor still picks their name, and the void is logged as *Name (fingerprint)*.
+- Windows Hello may offer its own PIN in the same window. Keep that Windows PIN known to supervisors only.
+- Without a sensor, or if it is unplugged, the POS asks for the supervisor PIN.
+
 ## Number of copies
 
 How many copies each print type prints, 1 to 5: **KOT**, **Prep Doc**, **Invoice** (the bill) and **Receipt**. For example, 2 receipts if you keep one for your records.

@@ -485,8 +485,28 @@ def delete_table(name):
 
 
 def table_url(name):
+	"""The address in a table's QR code, with the table's secret key (made if missing)."""
 	from urllib.parse import quote
-	return f"{get_url()}/call-waiter/{quote(name)}"
+
+	key = frappe.db.get_value("ServePOS Table", name, "qr_key")
+	if not key:
+		from servepos.servepos.doctype.servepos_table.servepos_table import new_qr_key
+
+		key = new_qr_key()
+		frappe.db.set_value("ServePOS Table", name, "qr_key", key, update_modified=False)
+	return f"{get_url()}/call-waiter/{quote(name)}?k={quote(key)}"
+
+
+@frappe.whitelist(methods=["POST"])
+def new_table_keys(tables):
+	"""Reprint: give the tables new QR keys, so codes printed before stop working."""
+	_assert()
+	from servepos.servepos.doctype.servepos_table.servepos_table import new_qr_key
+
+	names = [n for n in _list(tables)[:1000] if frappe.db.exists("ServePOS Table", n)]
+	for name in names:
+		frappe.db.set_value("ServePOS Table", name, "qr_key", new_qr_key(), update_modified=False)
+	return {"count": len(names)}
 
 
 @frappe.whitelist()

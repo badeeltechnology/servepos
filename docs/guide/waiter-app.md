@@ -63,13 +63,17 @@ Each table gets a QR code. Guests scan it with their phone camera to see the men
 
 ### 1. Turn it on for the outlet
 
-In ERPNext, open the outlet's **POS Profile** › **POS Configurations** › **Guest Calling & Branding**:
+In the manager app, open **Outlets**, click the outlet and turn on **Guests can order from the table QR code**. There you also choose how guest orders are checked (below), the hours, and the name guests see.
+
+The rest of the guest page is in ERPNext, in the outlet's **POS Profile** › **POS Configurations** › **Guest Calling & Branding**:
 
 | Field | What it does |
 |---|---|
 | **Enable Guest Calling** | Turns on the QR menu and **Call waiter** for this outlet |
 | **Online Order Waiter** | The waiter that guest orders are put under, for example a waiter called *Online* |
 | **Online Order Start Time** and **End Time** | When guests can order. Leave both empty for all day. |
+| **Guest Orders** | How guest orders are checked (below) |
+| **Accept Old QR Codes** | Only while you replace QR codes printed before table keys existed (below) |
 | **Restaurant Display Name**, **Description** and **Logo** | What guests see at the top |
 | **Venue Name** and **Venue Logo** | For outlets inside a hotel or resort |
 | **Menu Images** | Photos of your printed menu, which guests can swipe through |
@@ -78,8 +82,28 @@ In ERPNext, open the outlet's **POS Profile** › **POS Configurations** › **G
 
 In the manager app, open **Tables and rooms** › **Print QR codes**. Print the sheet and put each code on its table.
 
+Each code carries the table's own **secret key**. The guest page opens only with that key, so nobody can order for a table by typing its address or guessing table names: they need to scan the code at the table.
+
+If a photo of a code goes around, or a code is stolen, click **New codes** on the same page. The codes on those tables stop working at once; print the new ones and replace them.
+
+> **Codes printed before this version** have no key and stop working after the update. Print new codes for every table. While you replace them, you can tick **Accept Old QR Codes** on the outlet (manager app › **Outlets**), and untick it as soon as the new codes are up: old codes work from anywhere.
+
 ### 3. What happens to a guest order
 
-The order lands on the POS like a waiter order and goes to the kitchen (after the cashier accepts it, if auto-accept is off). The guest sees its status on their phone. The cashier takes the payment at the end as usual.
+The order lands on the POS like a waiter order. How it reaches the kitchen depends on **Check guest orders** (manager app › **Outlets**):
+
+| Choice | What happens |
+|---|---|
+| **Confirm the first order from each phone** (recommended) | The first order from a phone waits on the POS with a red *Guest order: check before accepting* banner, even when auto-accept is on. The cashier checks someone is at that table and accepts it. Later orders from the same phone go straight through. |
+| **Confirm every order** | Every guest order waits for the cashier. |
+| **Send every order to the POS** | Guest orders are treated like waiter orders. Only where staff watch every table. |
+
+The guest sees its status on their phone. The cashier takes the payment at the end as usual. Outlets that take payment online (pay first) send nothing to the POS until the payment has gone through.
+
+Other protections are always on:
+
+- Prices come from ERPNext, never from the phone, and only items on this outlet's guest menu can be ordered.
+- At most 20 of one item and 30 lines in one guest order, 10 orders and 3 waiter calls per table an hour, and limits per phone and internet address.
+- Each guest order and call records the guest's internet address.
 
 **Next:** [Recipes and food cost](recipes.md)
