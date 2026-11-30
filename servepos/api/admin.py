@@ -515,15 +515,14 @@ def table_qr(tables):
 	_assert()
 	import io
 
-	import qrcode
-	import qrcode.image.svg
+	# pyqrcode ships with Frappe (two-factor login uses it): no extra package to install
+	import pyqrcode
 
 	out = []
 	for name in _list(tables)[:1000]:
 		url = table_url(name)
-		img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=10, border=2)
 		buf = io.BytesIO()
-		img.save(buf)
+		pyqrcode.create(url, error="M").svg(buf, scale=4, quiet_zone=2, xmldecl=False, omithw=True, svgclass=None, lineclass=None)
 		out.append({"name": name, "url": url, "svg": buf.getvalue().decode()})
 	return out
 
