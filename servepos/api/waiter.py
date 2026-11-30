@@ -241,6 +241,7 @@ POS_TO_WAITER_STATUS = {
     "Ready to Serve": "Ready",
     "Invoiced": "Served",
     "Completed": "Paid",
+    "Void": "Cancelled",
 }
 
 

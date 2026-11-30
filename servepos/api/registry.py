@@ -669,7 +669,21 @@ def get_active_orders(pos_profile, statuses=None, days=1, can_confirm=0):
                 "modifiers", "modifier_total", "special_instructions",
             ],
         )
+        o["creation_utc"] = _with_zone(o.get("creation"))
     return orders
+
+
+def _with_zone(value):
+    """A server time with its zone (ISO 8601). Frappe stores times in the site's time zone without
+    saying so; a POS reading them as UTC is out by the zone's offset."""
+    if not value:
+        return None
+    from zoneinfo import ZoneInfo
+
+    from frappe.utils import get_datetime, get_system_timezone
+
+    dt = get_datetime(value).replace(tzinfo=ZoneInfo(get_system_timezone()))
+    return dt.isoformat(timespec="seconds")
 
 
 # --------------------------------------------------------------------------- #
