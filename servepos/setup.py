@@ -306,11 +306,28 @@ def create_custom_fields_for_pos_profile_guest():
                 "insert_after": "servepos_guest_order_start_time"
             },
             {
+                "fieldname": "servepos_guest_order_check",
+                "fieldtype": "Select",
+                "label": "Guest Orders",
+                "options": "Confirm the first order from each phone\nConfirm every order\nSend every order to the POS",
+                "default": "Confirm the first order from each phone",
+                "description": "Orders from the table QR menu. Confirm the first order: a new phone's first order waits on the POS until the cashier accepts it, later orders from that phone go straight through.",
+                "insert_after": "servepos_guest_order_end_time"
+            },
+            {
+                "fieldname": "servepos_allow_legacy_qr",
+                "fieldtype": "Check",
+                "label": "Accept Old QR Codes",
+                "default": "0",
+                "description": "Temporary: also accept QR codes printed before table keys existed. Turn it off once the new QR codes are on the tables.",
+                "insert_after": "servepos_guest_order_check"
+            },
+            {
                 "fieldname": "servepos_restaurant_display_name",
                 "fieldtype": "Data",
                 "label": "Restaurant Display Name",
                 "description": "Friendly name shown to guests (e.g. 'Beach Grill')",
-                "insert_after": "servepos_guest_order_end_time"
+                "insert_after": "servepos_allow_legacy_qr"
             },
             {
                 "fieldname": "servepos_restaurant_description",
@@ -1139,6 +1156,65 @@ def migrate_visible_profiles_to_availability():
     print(f"Migrated {migrated} items to servepos_availability child table")
 
 
+def ensure_branch_dimension():
+    """Each outlet posts to its own branch, so sales, stock and the P&L can be read per outlet.
+
+    ServePOS reads `branch` on the POS Profile, Sales Invoice and Stock Entry. ERPNext adds those
+    fields when a Branch accounting dimension exists, so a fresh site gets one here. The fields are
+    built right away (ERPNext would otherwise queue that job), because the steps after this read them.
+    """
+    if not frappe.db.exists("DocType", "Branch"):
+        return
+    name = frappe.db.get_value("Accounting Dimension", {"document_type": "Branch"}, "name")
+    if not name:
+        print("Adding the Branch accounting dimension...")
+        doc = frappe.get_doc({"doctype": "Accounting Dimension", "document_type": "Branch"})
+        doc.flags.ignore_permissions = True
+        doc.insert()
+    else:
+        doc = frappe.get_doc("Accounting Dimension", name)
+        if doc.disabled:
+            return
+    if not frappe.get_meta("POS Profile", cached=False).has_field(doc.fieldname or "branch"):
+        from erpnext.accounts.doctype.accounting_dimension.accounting_dimension import make_dimension_in_accounting_doctypes
+        make_dimension_in_accounting_doctypes(doc)
+        frappe.clear_cache(doctype="POS Profile")
+
+
+# What the ServePOS Outlet Admin role may do in ERPNext: open outlets (the manager app's Add outlet)
+# and read what an outlet links to. Users and roles stay with the System Manager.
+OUTLET_ADMIN_PERMISSIONS = {
+    "POS Profile": ("read", "write", "create"),
+    "Branch": ("read", "write", "create"),
+    "Warehouse": ("read", "write", "create"),
+    "ServePOS Room": ("read", "write", "create"),
+    "ServePOS Table": ("read", "write", "create"),
+    "ServePOS Stock Location": ("read", "write", "create"),
+    "Company": ("read",),
+    "Account": ("read",),
+    "Cost Center": ("read",),
+    "Mode of Payment": ("read",),
+    "Sales Taxes and Charges Template": ("read",),
+    "Price List": ("read",),
+    "Customer": ("read",),
+}
+
+
+def ensure_outlet_admin_permissions():
+    from frappe.permissions import add_permission, update_permission_property
+
+    role = "ServePOS Outlet Admin"
+    if not frappe.db.exists("Role", role):
+        frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1, "home_page": "/manage"}).insert(ignore_permissions=True)
+    for doctype, rights in OUTLET_ADMIN_PERMISSIONS.items():
+        if not frappe.db.exists("DocType", doctype):
+            continue
+        if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role, "permlevel": 0}):
+            add_permission(doctype, role, 0)
+        for right in rights:
+            update_permission_property(doctype, role, 0, right, 1, validate=False)
+
+
 def setup_all():
     """Run all setup functions.
     Called on after_install and after_migrate via hooks.py.
@@ -1146,6 +1222,9 @@ def setup_all():
     print("=" * 50)
     print("Setting up ServePOS...")
     print("=" * 50)
+
+    # Outlets post to their own branch (sales, stock and P&L per outlet)
+    ensure_branch_dimension()
 
     # Create doctypes
     create_kitchen_station_doctype()
@@ -1170,6 +1249,8 @@ def setup_all():
     # Migrate legacy visibility data to new availability table
     print("\nMigrating visibility data...")
     migrate_visible_profiles_to_availability()
+
+    ensure_outlet_admin_permissions()
 
     # Create print formats
     print("\nCreating print formats...")

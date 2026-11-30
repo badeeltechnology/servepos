@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, date_diff, flt, getdate, now_datetime, nowdate
 
-from servepos.api import analytics, pos_session
+from servepos.api import analytics, outlets, pos_session
 from servepos.api.currency import currency_precision
 
 MANAGER_ROLES = {"System Manager", "ServePOS Manager"}
@@ -60,6 +60,7 @@ def get_context():
 		"profiles": _profiles() if viewer else [],
 		"is_viewer": viewer,
 		"is_manager": bool(roles & MANAGER_ROLES) or frappe.session.user == "Administrator",
+		"can_add_outlets": outlets.can_add() and bool(roles & (MANAGER_ROLES | {outlets.OUTLET_ADMIN}) or frappe.session.user == "Administrator"),
 		"desk": frappe.get_cached_value("User", frappe.session.user, "user_type") == "System User",
 	}
 

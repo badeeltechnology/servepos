@@ -23,6 +23,8 @@ const routes = [
   { path: '/staff', name: 'staff', component: () => import('./pages/Staff.vue'), meta: manager },
   { path: '/offers', name: 'offers', component: () => import('./pages/Offers.vue'), meta: manager },
   { path: '/day-close', name: 'day-close', component: () => import('./pages/DayClose.vue'), meta: manager },
+  { path: '/outlets', name: 'outlets', component: () => import('./pages/Outlets.vue'), meta: { outlets: true } },
+  { path: '/outlets/new', name: 'outlet-new', component: () => import('./pages/OutletNew.vue'), meta: { outlets: true } },
   { path: '/settings', name: 'settings', component: () => import('./pages/Settings.vue'), meta: manager },
 
   { path: '/stock', name: 'stock', component: () => import('../pages/Start.vue'), meta: stock },
@@ -47,6 +49,7 @@ router.beforeEach(async (to) => {
   if (!state.ctx && !state.error) await loadContext()
   if (!state.ctx) return
   // stock-only users (outlet staff, kitchens, buyers) open straight on their stock screens
+  if (to.meta.outlets) return state.ctx.is_manager || state.ctx.can_add_outlets ? undefined : '/'
   if (to.meta.view && !state.ctx.is_viewer) return '/stock'
   if (to.meta.manager && !state.ctx.is_manager) return '/sales'
 })

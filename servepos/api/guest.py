@@ -3,10 +3,14 @@ ServePOS Guest API
 Public endpoints (allow_guest=True) for the QR call-waiter flow.
 Guests scan a QR code on their seat, view restaurant menus, and call a waiter.
 """
+import hmac
+import json
+import uuid
+
 import frappe
 from frappe import _
-from frappe.utils import now_datetime, add_to_date, time_diff_in_seconds
-import uuid
+from frappe.rate_limiter import rate_limit
+from frappe.utils import add_to_date, cint, flt, now_datetime, time_diff_in_seconds
 
 
 # --- Configuration ---
@@ -14,10 +18,54 @@ SESSION_TOKEN_EXPIRY_HOURS = 2
 COOLDOWN_SECONDS = 300  # 5 minutes after Attended before same seat can call again
 MAX_CALLS_PER_SEAT_PER_HOUR = 3
 CALL_EXPIRY_MINUTES = 10  # Pending calls auto-expire after this
+MAX_GUEST_LINES = 30  # lines in one guest order
+MAX_GUEST_QTY = 20  # quantity of one line
+
+# POS Profile "Guest Orders" (servepos_guest_order_check)
+CHECK_FIRST = "Confirm the first order from each phone"
+CHECK_EVERY = "Confirm every order"
+CHECK_NONE = "Send every order to the POS"
 
 
-@frappe.whitelist(allow_guest=True)
-def get_guest_session(seat_code):
+def _ip():
+    return (getattr(frappe.local, "request_ip", None) or "")[:45]
+
+
+def _check_table_key(seat_code, key):
+    """A table's QR code carries a secret key: without it there is no guest session, so table
+    names cannot be guessed from outside. Old codes without a key work only while an outlet with
+    guest ordering on has "Accept Old QR Codes" ticked."""
+    stored = frappe.db.get_value("ServePOS Table", seat_code, "qr_key")
+    if key and stored and hmac.compare_digest(str(stored), str(key)):
+        return
+    if not key and frappe.db.exists(
+        "POS Profile", {"disabled": 0, "servepos_enable_guest_calling": 1, "servepos_allow_legacy_qr": 1}
+    ):
+        return "legacy"
+    frappe.throw(
+        _("This QR code is out of date. Please ask a member of staff for help."),
+        frappe.PermissionError,
+    )
+
+
+def _session(token):
+    return frappe.cache.get_value(f"servepos_guest_token:{token}")
+
+
+def mark_session_confirmed(token):
+    """Called when the POS accepts a guest order: later orders from that phone go straight through."""
+    if not token:
+        return
+    key = f"servepos_guest_token:{token}"
+    data = frappe.cache.get_value(key)
+    if data and not data.get("confirmed"):
+        data["confirmed"] = 1
+        frappe.cache.set_value(key, data, expires_in_sec=SESSION_TOKEN_EXPIRY_HOURS * 3600)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=30, seconds=600)
+def get_guest_session(seat_code, key=None, token=None):
     """Create or return a session token for this seat.
     Token is valid for SESSION_TOKEN_EXPIRY_HOURS hours.
     Returns seat info + available restaurants."""
@@ -35,11 +83,21 @@ def get_guest_session(seat_code):
     if not table or not table.is_active:
         frappe.throw(_("This seat is currently not available"), frappe.ValidationError)
 
+    legacy = _check_table_key(seat_code, key) == "legacy"
+
     room_name = ""
     if table.room:
         room_name = frappe.db.get_value("ServePOS Room", table.room, "room_name") or ""
 
-    # Generate session token
+    # Keep the phone's session (and its confirmed state) when the page is opened again
+    previous = _session(token) if token else None
+    if previous and previous.get("seat_code") == seat_code:
+        return {
+            "token": token,
+            "seat": {"name": seat_code, "table_name": table.table_name, "room": room_name},
+            "restaurants": _get_restaurants_for_guest(),
+        }
+
     token = str(uuid.uuid4())
     expires_at = add_to_date(now_datetime(), hours=SESSION_TOKEN_EXPIRY_HOURS)
 
@@ -48,6 +106,10 @@ def get_guest_session(seat_code):
     frappe.cache.set_value(cache_key, {
         "seat_code": seat_code,
         "expires_at": str(expires_at),
+        "ip": _ip(),
+        "confirmed": 0,
+        # an old code without a key: it could be used from anywhere, so every order is checked
+        "legacy": 1 if legacy else 0,
     }, expires_in_sec=SESSION_TOKEN_EXPIRY_HOURS * 3600)
 
     # Get restaurants
@@ -65,7 +127,8 @@ def get_guest_session(seat_code):
 
 
 @frappe.whitelist(allow_guest=True)
-def get_restaurants_for_seat(seat_code):
+@rate_limit(limit=60, seconds=600)
+def get_restaurants_for_seat(seat_code, token=None):
     """Get all restaurants (POS Profiles) with guest calling enabled.
     Returns restaurant name, logo, description, and menu images."""
     if not seat_code:
@@ -73,6 +136,7 @@ def get_restaurants_for_seat(seat_code):
 
     if not frappe.db.exists("ServePOS Table", seat_code):
         frappe.throw(_("Invalid seat code"), frappe.ValidationError)
+    _validate_token(token, seat_code)
 
     return _get_restaurants_for_guest()
 
@@ -119,7 +183,8 @@ def _get_restaurants_for_guest():
     return restaurants
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=10, seconds=600)
 def create_waiter_call(seat_code, pos_profile, token, guest_name=None, notes=None):
     """Create a waiter call request from a guest.
     Validates token, checks for active calls, enforces cooldown and rate limits."""
@@ -187,9 +252,10 @@ def create_waiter_call(seat_code, pos_profile, token, guest_name=None, notes=Non
     call.pos_profile = pos_profile
     call.status = "Pending"
     call.call_time = now_datetime()
-    call.guest_name = guest_name or ""
+    call.guest_name = (guest_name or "")[:100]
     call.guest_token = token
-    call.notes = notes or ""
+    call.guest_ip = _ip()
+    call.notes = (notes or "")[:500]
     call.insert(ignore_permissions=True)
     frappe.db.commit()
 
@@ -290,8 +356,7 @@ def cancel_waiter_call(call_name, token):
 
 def _validate_token(token, seat_code):
     """Validate guest session token."""
-    cache_key = f"servepos_guest_token:{token}"
-    session = frappe.cache.get_value(cache_key)
+    session = _session(token) if token else None
 
     if not session:
         frappe.throw(
@@ -306,6 +371,7 @@ def _validate_token(token, seat_code):
 # --- Guest Menu & Ordering ---
 
 @frappe.whitelist(allow_guest=True)
+@rate_limit(limit=120, seconds=600)
 def get_guest_menu(seat_code, pos_profile):
     """Return item groups and items for a restaurant, visible to guests.
     No auth required — only returns publicly safe data (name, price, image)."""
@@ -455,21 +521,21 @@ def get_guest_menu(seat_code, pos_profile):
     }
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+@rate_limit(limit=10, seconds=600)
 def place_guest_order(seat_code, pos_profile, token, items, notes=None):
     """Place an order as a guest (no auth). Creates a ServePOS Waiter Order
     with is_guest_order=1. Payment will be handled separately."""
     if not seat_code or not pos_profile or not token or not items:
         frappe.throw(_("Seat code, restaurant, token, and items are required"), frappe.ValidationError)
 
-    import json as _json
-    from frappe.utils import flt, cint
-
     if isinstance(items, str):
-        items = _json.loads(items)
+        items = json.loads(items)
 
-    if not items:
+    if not isinstance(items, list) or not items:
         frappe.throw(_("At least one item is required"), frappe.ValidationError)
+    if len(items) > MAX_GUEST_LINES:
+        frappe.throw(_("Too many items in one order. Please ask a waiter."), frappe.ValidationError)
 
     # Validate token
     _validate_token(token, seat_code)
@@ -485,7 +551,7 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
     # Validate restaurant
     profile_fields = ["servepos_enable_guest_calling", "servepos_guest_order_start_time", "servepos_guest_order_end_time"]
     # These fields may not exist if migrate hasn't been run yet
-    for optional_field in ["servepos_online_waiter"]:
+    for optional_field in ["servepos_online_waiter", "servepos_guest_order_check"]:
         try:
             if frappe.get_meta("POS Profile").get_field(optional_field):
                 profile_fields.append(optional_field)
@@ -531,40 +597,7 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
     if recent_orders >= 10:
         frappe.throw(_("Too many orders from this seat. Please try again later."), frappe.ValidationError)
 
-    # Validate items exist and get prices from server (never trust client prices)
-    validated_items = []
-    for item in items:
-        item_code = item.get("item_code")
-        if not item_code:
-            continue
-
-        item_data = frappe.db.get_value("Item", item_code, ["item_name", "standard_rate", "disabled"], as_dict=True)
-        if not item_data or item_data.disabled:
-            frappe.throw(_("Item {0} is not available").format(item_code), frappe.ValidationError)
-
-        # Validate and recalculate modifier_total from the JSON modifiers
-        modifiers_str = item.get("modifiers") or ""
-        modifier_total = 0
-        if modifiers_str:
-            try:
-                import json as _json3
-                mod_list = _json3.loads(modifiers_str) if isinstance(modifiers_str, str) else modifiers_str
-                modifier_total = sum(flt(m.get("price", 0)) for m in mod_list)
-                # Re-serialize to ensure clean format
-                modifiers_str = _json3.dumps(mod_list)
-            except (ValueError, TypeError):
-                modifiers_str = ""
-                modifier_total = 0
-
-        validated_items.append({
-            "item_code": item_code,
-            "item_name": item_data.item_name,
-            "qty": max(1, cint(item.get("qty", 1))),
-            "rate": flt(item_data.standard_rate),
-            "modifiers": modifiers_str,
-            "modifier_total": flt(modifier_total),
-            "special_instructions": (item.get("special_instructions") or "")[:200],
-        })
+    validated_items = _price_guest_items(seat_code, pos_profile, items)
 
     if not validated_items:
         frappe.throw(_("No valid items in order"), frappe.ValidationError)
@@ -617,7 +650,8 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
             }
         except Exception as e:
             frappe.log_error(title="QIB Payment Initiation Failed", message=str(e))
-            # Fall through — create order without payment
+            # This outlet takes payment first: never send an unpaid order instead
+            frappe.throw(_("Payment is not available right now. Please ask a waiter to order."), frappe.ValidationError)
 
     # --- NO PAYMENT or PAYMENT FAILED ---
     # Create Waiter Order directly with status Pending
@@ -642,8 +676,12 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
     doc.status = "Pending"
     doc.is_guest_order = 1
     doc.guest_token = token
+    doc.guest_ip = _ip()
+    doc.needs_confirmation = _needs_confirmation(profile_data.get("servepos_guest_order_check"), token)
     doc.payment_status = "Pay at Table"
     doc.notes = f"{guest_notes}\n[GUEST ORDER - PAY AT TABLE]".strip() if guest_notes else "[GUEST ORDER - PAY AT TABLE]"
+    if (_session(token) or {}).get("legacy"):
+        doc.notes += "\n[OLD QR CODE: reprint this table's code]"
 
     for vi in validated_items:
         doc.append("items", vi)
@@ -662,6 +700,7 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
             "is_guest_order": 1,
             "payment_status": "Pay at Table",
             "item_count": len(validated_items),
+            "needs_confirmation": doc.needs_confirmation,
         },
         doctype="ServePOS Waiter Order",
     )
@@ -682,8 +721,77 @@ def place_guest_order(seat_code, pos_profile, token, items, notes=None):
         "order_name": doc.name,
         "status": "Pending",
         "requires_payment": False,
-        "message": _("Order placed successfully! A waiter will attend to you shortly."),
+        "needs_confirmation": doc.needs_confirmation,
+        "message": _("Order sent. A member of staff will confirm it shortly.")
+        if doc.needs_confirmation
+        else _("Order placed successfully! A waiter will attend to you shortly."),
     }
+
+
+def _needs_confirmation(check, token):
+    if check == CHECK_NONE and not (_session(token) or {}).get("legacy"):
+        return 0
+    if check == CHECK_EVERY:
+        return 1
+    session = _session(token) or {}
+    if session.get("legacy"):
+        return 1
+    return 0 if session.get("confirmed") else 1
+
+
+def _price_guest_items(seat_code, pos_profile, items):
+    """Price each line from the guest menu itself: an item must be on this outlet's guest menu, and
+    modifier names must belong to the item's modifier groups. Prices sent by the phone are ignored."""
+    menu = getattr(get_guest_menu, "__wrapped__", get_guest_menu)(seat_code, pos_profile)
+    on_menu = {it["item_code"]: it for it in menu["items"]}
+    groups = {g["name"]: g for g in menu["modifier_groups"]}
+    links = menu["item_modifier_map"]
+
+    rows = []
+    for item in items:
+        if not isinstance(item, dict):
+            frappe.throw(_("Invalid order"), frappe.ValidationError)
+        code = item.get("item_code")
+        menu_item = on_menu.get(code)
+        if not menu_item:
+            frappe.throw(_("{0} is not on the menu right now").format(code), frappe.ValidationError)
+        qty = cint(item.get("qty", 1))
+        if qty < 1 or qty > MAX_GUEST_QTY:
+            frappe.throw(
+                _("Please order at most {0} of {1}; ask a waiter for more").format(MAX_GUEST_QTY, menu_item["item_name"]),
+                frappe.ValidationError,
+            )
+
+        prices = {}
+        for gname in links.get(code, []):
+            for m in (groups.get(gname) or {}).get("modifiers", []):
+                prices.setdefault(m["modifier_name"], flt(m.get("price")))
+        raw = item.get("modifiers") or []
+        try:
+            chosen = json.loads(raw) if isinstance(raw, str) else raw
+        except ValueError:
+            chosen = None
+        if not isinstance(chosen, list) or len(chosen) > 20:
+            frappe.throw(_("Invalid options for {0}").format(menu_item["item_name"]), frappe.ValidationError)
+        picked = []
+        for m in chosen:
+            name = m.get("name") if isinstance(m, dict) else None
+            if name not in prices:
+                frappe.throw(_("Option {0} is not available for {1}").format(name, menu_item["item_name"]), frappe.ValidationError)
+            if any(p["name"] == name for p in picked):
+                continue
+            picked.append({"name": name, "price": prices[name]})
+
+        rows.append({
+            "item_code": code,
+            "item_name": menu_item["item_name"],
+            "qty": qty,
+            "rate": flt(menu_item.get("standard_rate")),
+            "modifiers": json.dumps(picked) if picked else "",
+            "modifier_total": flt(sum(p["price"] for p in picked)),
+            "special_instructions": (item.get("special_instructions") or "")[:200],
+        })
+    return rows
 
 
 @frappe.whitelist(allow_guest=True)

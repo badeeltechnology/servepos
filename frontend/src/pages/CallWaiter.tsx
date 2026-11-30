@@ -53,11 +53,11 @@ async function guestApi(method: string, args: Record<string, string>) {
   });
 
   const data = await res.json();
-  if (data.exc) {
+  if (!res.ok || data.exc || data.exc_type) {
     const msg =
       data._server_messages
         ? JSON.parse(JSON.parse(data._server_messages)[0]).message
-        : data.exc;
+        : data.exc || "Something went wrong. Please ask a member of staff.";
     throw new Error(msg);
   }
   return data.message;
@@ -92,8 +92,21 @@ export default function CallWaiter() {
 
     async function init() {
       try {
+        // The QR code carries the table's secret key (?k=). Keep it for this visit, then drop it
+        // from the address bar so it isn't shared by accident with a screenshot of the page.
+        const params = new URLSearchParams(window.location.search);
+        const urlKey = params.get("k");
+        if (urlKey) {
+          sessionStorage.setItem(`servepos_key_${seatCode}`, urlKey);
+          params.delete("k");
+          const rest = params.toString();
+          window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
+        }
+        const key = urlKey || sessionStorage.getItem(`servepos_key_${seatCode}`) || "";
         const result = await guestApi("get_guest_session", {
           seat_code: seatCode!,
+          key,
+          token: savedToken || "",
         });
         const newToken = result.token;
         setToken(newToken);
