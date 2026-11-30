@@ -202,6 +202,9 @@ auth_hooks = ["servepos.api.mobile.security.validate_bearer"]
 # ---------------
 
 on_session_creation = "servepos.stock_orders.access.on_session_creation"
+# Waiter logins work only in the waiter app, never in a browser (Desk, /manage)
+on_login = "servepos.api.mobile.web_guard.on_login"
+before_request = ["servepos.api.mobile.web_guard.before_request"]
 extend_bootinfo = "servepos.stock_orders.access.extend_bootinfo"
 
 scheduler_events = {
