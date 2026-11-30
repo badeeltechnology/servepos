@@ -32,13 +32,14 @@ Then have these ready at the counter:
 
 ## 1. Install it
 
-Download the latest version from the [releases page](https://github.com/badeeltechnology/servepos-releases/releases/latest):
+Download the latest version:
 
-| Computer | File |
+| Computer | Download |
 |---|---|
-| Windows 10 or 11 | `servepos-desktop-<version>-setup.exe` |
-| macOS | `servepos-desktop-<version>.dmg` |
-| Linux (64-bit) | the `.AppImage` file |
+| Windows 10 or 11 | [ServePOS-Windows-setup.exe](https://github.com/badeeltechnology/servepos-releases/releases/latest/download/ServePOS-Windows-setup.exe) (one installer for 64-bit and 32-bit) |
+| macOS (Apple silicon) | [ServePOS-Mac.zip](https://github.com/badeeltechnology/servepos-releases/releases/latest/download/ServePOS-Mac.zip): unzip it and drag **ServePOS** to Applications |
+
+Every version, and separate 64-bit and 32-bit Windows installers, are on the [releases page](https://github.com/badeeltechnology/servepos-releases/releases).
 
 Run it. On Windows, if SmartScreen warns about an unknown publisher, click **More info** › **Run anyway**.
 
