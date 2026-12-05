@@ -33,6 +33,7 @@
             <template #cell-change="{ item }"><Badge v-bind="changeBadge(item.total_sales, item.previous_sales)" /></template>
           </SummaryList>
         </div>
+        <OutletPayments v-if="!outlet" :outlets="d.outlets" :modes="d.payment_modes || []" :format="num2" @open="(o) => (outlet = o)" />
       </template>
     </template>
 
@@ -185,6 +186,7 @@ import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from 'f
 import { BarChart, NumberCard } from 'frappe-ui/charts'
 import CompareView from '../components/CompareView.vue'
 import BusyHours from '../components/BusyHours.vue'
+import OutletPayments from '../components/OutletPayments.vue'
 import SummaryList from '../components/SummaryList.vue'
 import Header from '../../components/Header.vue'
 import { useRead, get, amount } from '../api'

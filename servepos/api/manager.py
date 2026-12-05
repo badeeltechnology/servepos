@@ -103,6 +103,7 @@ def get_dashboard(pos_profile=None, from_date=None, to_date=None):
 	sales = analytics.sales(scope, from_date, to_date, seed_profile=pos_profile)
 	now_by, prev_by = sales.pop("by_outlet"), analytics.by_outlet(scope, *per["previous"])
 	pos_status = _pos_status(scope)
+	pay_by = analytics.payments_by_outlet(scope, from_date, to_date)
 	outlets = []
 	for name in scope:
 		r, p = now_by.get(name) or {}, prev_by.get(name) or {}
@@ -110,6 +111,7 @@ def get_dashboard(pos_profile=None, from_date=None, to_date=None):
 		outlets.append({"pos_profile": name, "total_sales": flt(r.get("total_sales")), "order_count": orders,
 			"avg_order": flt(r.get("total_sales")) / orders if orders else 0, "guests": int(flt(r.get("guests"))),
 			"tips": flt(r.get("tips")), "discount": flt(r.get("discount")), "previous_sales": flt(p.get("total_sales")),
+			"payments": pay_by.get(name) or {},
 			**pos_status.get(name, {})})
 	outlets.sort(key=lambda r: -r["total_sales"])
 	return {
@@ -118,6 +120,10 @@ def get_dashboard(pos_profile=None, from_date=None, to_date=None):
 		"last_year": {"from_date": per["last_year"][0], "to_date": per["last_year"][1], **analytics.totals(scope, *per["last_year"])},
 		"sales": sales,
 		"outlets": outlets,
+		# payment methods used in the period, largest first: the columns of the outlet-by-method table
+		"payment_modes": [m for m, _ in sorted(
+			((m, sum(o["payments"].get(m, 0) for o in outlets)) for m in {m for o in outlets for m in o["payments"]}),
+			key=lambda x: -x[1])],
 		"day_start_hour": int(frappe.db.get_single_value("ServePOS Stock Settings", "day_start_hour") or 5) if frappe.db.exists("DocType", "ServePOS Stock Settings") else 5,
 		"generated_at": str(now_datetime()),
 	}
@@ -389,7 +395,8 @@ def export_sales(pos_profile=None, from_date=None, to_date=None):
 		["Voids", s["void_summary"]["count"]], ["Void amount", flt(s["void_summary"]["amount"], 2)], [],
 		["Payment method", "Amount"]] + [[p["mode_of_payment"], flt(p["total"], 2)] for p in s["payment_breakdown"]] + [[],
 		["Order type", "Orders", "Sales"]] + [[t["type"], t["count"], flt(t["total"], 2)] for t in s["order_type_breakdown"]] + [[],
-		["Outlet", "Orders", "Sales", "Tips"]] + [[o["pos_profile"], o["order_count"], flt(o["total_sales"], 2), flt(o["tips"], 2)] for o in d["outlets"]] + [[],
+		["Outlet", "Orders", "Sales", *d["payment_modes"], "Tips"]] + [[o["pos_profile"], o["order_count"], flt(o["total_sales"], 2),
+			*[flt(o["payments"].get(m), 2) for m in d["payment_modes"]], flt(o["tips"], 2)] for o in d["outlets"]] + [[],
 		["Waiter", "Orders", "Sales"]] + [[w["waiter"], w["count"], flt(w["total"], 2)] for w in s.get("waiter_breakdown", [])] + [[],
 		["Cashier", "Orders", "Sales"]] + [[c["cashier"], c["count"], flt(c["total"], 2)] for c in s.get("cashier_breakdown", [])]
 	items = [["Item code", "Item", "Category", "Qty", "Sales"]] + [[i["item_code"], i["item_name"], i.get("item_group"), flt(i["total_qty"], 3), flt(i["total_amount"], 2)]
