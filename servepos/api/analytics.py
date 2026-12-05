@@ -69,6 +69,17 @@ def payments(profiles, from_date, to_date):
 		where {w} and sip.amount != 0 group by sip.mode_of_payment order by total desc""", a)
 
 
+def payments_by_outlet(profiles, from_date, to_date):
+	"""Per outlet, the amount taken by each payment method (same rules as payments())."""
+	w, a = _where(profiles, from_date, to_date)
+	out = {}
+	for r in _q(f"""select si.pos_profile, sip.mode_of_payment, sum(sip.amount) as total
+			from `tabSales Invoice Payment` sip join `tabSales Invoice` si on si.name = sip.parent
+			where {w} and sip.amount != 0 group by si.pos_profile, sip.mode_of_payment""", a):
+		out.setdefault(r.pos_profile, {})[r.mode_of_payment or "Other"] = flt(r.total)
+	return out
+
+
 def voids(profiles, from_date, to_date):
 	cond = ["v.void_date between %(f)s and %(t)s"]
 	args = {"f": f"{from_date} 00:00:00", "t": f"{to_date} 23:59:59"}

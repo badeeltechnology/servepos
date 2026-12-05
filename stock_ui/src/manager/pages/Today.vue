@@ -59,6 +59,9 @@
       <p class="text-p-sm text-ink-gray-5">Each POS sends its sales every few minutes. Amber means nothing has arrived for over 3 hours: the POS may be offline or closed.</p>
     </section>
 
+    <OutletPayments v-if="!outlet && d" :outlets="d.outlets" :modes="d.payment_modes || []" :format="money" card
+      title="Payments by outlet" heading-class="text-lg-semibold" subtitle="Tap an outlet to see only its numbers" @open="(o) => (outlet = o)" />
+
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
       <section class="space-y-2">
         <h2 class="text-lg-semibold">Top items</h2>
@@ -103,6 +106,7 @@ import { Button, DateRangePicker, ErrorMessage, Select, TabButtons } from 'frapp
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow } from 'frappe-ui/list'
 import { BarChart, DonutChart, NumberCard } from 'frappe-ui/charts'
 import Header from '../../components/Header.vue'
+import OutletPayments from '../components/OutletPayments.vue'
 import Empty from '../../components/Empty.vue'
 import { errText, fmt, fmtDate } from '../../api'
 import { useRead, money as moneyCur, ago, amount } from '../api'
