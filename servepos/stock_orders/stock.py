@@ -15,10 +15,15 @@ def _rate_for(item_code, warehouse):
 	if not r:
 		r = flt(frappe.db.get_value("Item", item_code, "valuation_rate"))
 	if not r:
-		r = flt(frappe.db.sql("""select valuation_rate from `tabStock Ledger Entry`
+		# the last costed movement anywhere. One query: a separate "is there one?" check that also counted
+		# cancelled entries said yes for an item whose only costed entry was cancelled, then this found
+		# nothing and the save failed with "tuple index out of range"
+		last = frappe.db.sql("""select valuation_rate from `tabStock Ledger Entry`
 			where item_code=%s and is_cancelled=0 and valuation_rate>0
-			order by posting_datetime desc, creation desc limit 1""", item_code)[0][0]
-			if frappe.db.sql("select 1 from `tabStock Ledger Entry` where item_code=%s and valuation_rate>0 limit 1", item_code) else 0)
+			order by posting_datetime desc, creation desc limit 1""", item_code)
+		r = flt(last[0][0]) if last else 0
+	if not r:
+		r = flt(frappe.db.get_value("Item", item_code, "last_purchase_rate"))
 	return r
 
 
